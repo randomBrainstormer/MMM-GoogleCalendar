@@ -1150,7 +1150,7 @@ Module.register("MMM-GoogleCalendar", {
       for (let i = 0; i < words.length; i++) {
         const word = words[i];
         if (
-          currentLine.length + word.length <
+          this.characters(currentLine).length + this.characters(word).length <
           (typeof maxLength === "number" ? maxLength : 25) - 1
         ) {
           // max - 1 to account for a space
@@ -1175,16 +1175,37 @@ Module.register("MMM-GoogleCalendar", {
 
       return (temp + currentLine).trim();
     } else {
+      const characters = this.characters(string.trim());
       if (
         maxLength &&
         typeof maxLength === "number" &&
-        string.length > maxLength
+        characters.length > maxLength
       ) {
-        return `${string.trim().slice(0, maxLength)}&hellip;`; // Template literal
+        return `${characters.slice(0, maxLength).join("")}&hellip;`; // Template literal
       } else {
         return string.trim();
       }
     }
+  },
+
+  /**
+   * Split a string into the characters a reader sees (grapheme clusters).
+   * String.length and slice() count UTF-16 code units, so they cut emoji in
+   * half (a broken emoji renders as "�"). Intl.Segmenter also keeps multi-part
+   * emoji such as 👨‍👩‍👧, flags and skin tones together; Array.from (code
+   * points) is the fallback for browsers without it.
+   *
+   * @param {string} string The string to split
+   * @returns {string[]} The characters of the string
+   */
+  characters: function (string) {
+    if (typeof Intl !== "undefined" && typeof Intl.Segmenter === "function") {
+      return Array.from(
+        new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(string),
+        (s) => s.segment
+      );
+    }
+    return Array.from(string);
   },
 
   /**
