@@ -3,7 +3,7 @@ const http = require("http");
 const path = require("path");
 const readline = require("readline");
 const process = require("process");
-const { google } = require("googleapis");
+const googleCalendar = require("./google-calendar");
 const { useNativeFetch, pickLoopbackRedirectUri } = require("./helpers");
 
 // If modifying these scopes, delete token.json.
@@ -73,7 +73,7 @@ async function loadSavedCredentialsIfExist() {
   }
 
   try {
-    return useNativeFetch(google.auth.fromJSON(JSON.parse(content)));
+    return useNativeFetch(clientFromSavedToken(JSON.parse(content)));
   } catch (err) {
     console.error(
       `MMM-GoogleCalendar: ${TOKEN_PATH} exists but could not be read.`,
@@ -82,6 +82,33 @@ async function loadSavedCredentialsIfExist() {
     );
     return null;
   }
+}
+
+/**
+ * Builds an OAuth2 client from a saved token.json, the "authorized_user" format
+ * saveCredentials() writes.
+ *
+ * This constructs the client directly, the way node_helper.js does, instead of
+ * calling auth.fromJSON(). fromJSON() picks the client type from the file's
+ * contents, and google-auth-library now logs a deprecation warning for it,
+ * recommending that callers construct the type they expect. The checks below
+ * are the ones fromJSON() applied to this type.
+ *
+ * @param {object} saved the parsed token.json
+ * @return {OAuth2Client}
+ */
+function clientFromSavedToken(saved) {
+  if (!saved || saved.type !== "authorized_user") {
+    throw new Error('token.json does not have the "authorized_user" type');
+  }
+  for (const field of ["client_id", "client_secret", "refresh_token"]) {
+    if (!saved[field]) {
+      throw new Error(`token.json does not contain a ${field} field`);
+    }
+  }
+  const client = new googleCalendar.auth.OAuth2(saved.client_id, saved.client_secret);
+  client.setCredentials({ refresh_token: saved.refresh_token });
+  return client;
 }
 
 /**
@@ -121,10 +148,10 @@ async function loadClientSecrets() {
 }
 
 /**
- * Serializes credentials to a file compatible with GoogleAuth.fromJSON.
+ * Serializes credentials to Google's "authorized_user" file format.
  *
  * The `type`/`client_id`/`client_secret`/`refresh_token` quartet is what
- * google.auth.fromJSON expects; the raw token fields alongside it are what
+ * clientFromSavedToken() reads back; the raw token fields alongside it are what
  * node_helper.js's setCredentials() call uses. Writing both keeps a token
  * minted here usable by the module and vice versa.
  *
@@ -273,7 +300,7 @@ async function authorize({ port: requestedPortOverride = null } = {}) {
   const redirectUri = redirectUrl.toString();
 
   const oAuth2Client = useNativeFetch(
-    new google.auth.OAuth2(key.client_id, key.client_secret, redirectUri)
+    new googleCalendar.auth.OAuth2(key.client_id, key.client_secret, redirectUri)
   );
 
   const authUrl = oAuth2Client.generateAuthUrl({
@@ -371,10 +398,10 @@ async function authorize({ port: requestedPortOverride = null } = {}) {
 
 /**
  * Lists the next 10 events on the user's primary calendar.
- * @param {google.auth.OAuth2} auth An authorized OAuth2 client.
+ * @param {googleCalendar.auth.OAuth2} auth An authorized OAuth2 client.
  */
 async function listEvents(auth) {
-  const calendar = google.calendar({ version: "v3", auth });
+  const calendar = googleCalendar.calendar({ version: "v3", auth });
   const res = await calendar.events.list({
     calendarId: "primary",
     timeMin: new Date().toISOString(),
@@ -410,4 +437,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { extractCode, loadClientSecrets, saveCredentials, parseArgs };
+module.exports = { extractCode, loadClientSecrets, saveCredentials, parseArgs, clientFromSavedToken };

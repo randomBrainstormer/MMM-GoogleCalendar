@@ -29,8 +29,10 @@ This guide will walk you through installing and configuring the MMM-GoogleCalend
 4. **Install Dependencies:**
    - Navigate into the newly cloned module's directory:
      `cd MMM-GoogleCalendar`
-   - Install the necessary Node.js dependencies. This module uses updated libraries like `googleapis` for better performance and security.
+   - Install the necessary Node.js dependencies. This module uses Google's official [`@googleapis/calendar`](https://www.npmjs.com/package/@googleapis/calendar) client, which includes only the Calendar API, so it installs and starts quickly even on a Raspberry Pi.
      `npm install`
+
+   **Updating:** after `git pull`, run `npm install` again in this directory. Earlier releases depended on the much larger all-in-one `googleapis` package; `npm install` replaces it with `@googleapis/calendar` and frees about 200 MB. (Until you do, the module keeps working on the old package.)
 
 With the module downloaded and dependencies installed, the next step is to configure Google Cloud access.
 

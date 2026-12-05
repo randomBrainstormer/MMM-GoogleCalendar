@@ -5,7 +5,8 @@ const {
   pickLoopbackRedirectUri,
   withDefaultPort
 } = require('../helpers.js');
-const { extractCode, parseArgs } = require('../authorize.js');
+const { extractCode, parseArgs, clientFromSavedToken } = require('../authorize.js');
+const googleCalendar = require('../google-calendar.js');
 
 describe('encodeQueryData', () => {
   test('should return an empty string for an empty object', () => {
@@ -128,6 +129,47 @@ describe("useNativeFetch", () => {
   it("tolerates a client with no transporter", () => {
     expect(() => useNativeFetch({})).not.toThrow();
     expect(() => useNativeFetch(null)).not.toThrow();
+  });
+});
+
+describe("clientFromSavedToken", () => {
+  // The shape saveCredentials() writes: the authorized_user fields plus the raw tokens.
+  const saved = {
+    type: "authorized_user",
+    client_id: "id.apps.googleusercontent.com",
+    client_secret: "secret",
+    refresh_token: "1//refresh",
+    access_token: "ya29.access",
+    expiry_date: 1
+  };
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it("builds an OAuth2 client for the saved client id and refresh token", () => {
+    const client = clientFromSavedToken(saved);
+    expect(client).toBeInstanceOf(googleCalendar.auth.OAuth2);
+    expect(client.credentials).toEqual({ refresh_token: "1//refresh" });
+    expect(client.generateAuthUrl({ scope: "s" })).toContain(
+      "client_id=id.apps.googleusercontent.com"
+    );
+  });
+
+  it("does not trigger google-auth-library's fromJSON deprecation warning", () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    clientFromSavedToken(saved);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("rejects files fromJSON would have rejected for this type", () => {
+    expect(() => clientFromSavedToken({ ...saved, type: "service_account" })).toThrow(
+      /authorized_user/
+    );
+    expect(() => clientFromSavedToken(null)).toThrow(/authorized_user/);
+    for (const field of ["client_id", "client_secret", "refresh_token"]) {
+      const missing = { ...saved };
+      delete missing[field];
+      expect(() => clientFromSavedToken(missing)).toThrow(new RegExp(field));
+    }
   });
 });
 

@@ -1,5 +1,5 @@
 const NodeHelper = require("node_helper");
-const { google } = require("googleapis");
+const googleCalendar = require("./google-calendar");
 const {
   encodeQueryData,
   formatError,
@@ -159,7 +159,7 @@ module.exports = NodeHelper.create({
       return;
     }
 
-    _this.oAuth2Client = new google.auth.OAuth2(
+    _this.oAuth2Client = new googleCalendar.auth.OAuth2(
       client_id,
       client_secret,
       withDefaultPort(
@@ -265,7 +265,7 @@ module.exports = NodeHelper.create({
         return;
       }
 
-      _this.oAuth2Client = new google.auth.OAuth2(
+      _this.oAuth2Client = new googleCalendar.auth.OAuth2(
         client_id,
         client_secret,
         withDefaultPort(
@@ -334,7 +334,7 @@ module.exports = NodeHelper.create({
   },
 
   startCalendarService: function (auth, _this) {
-    _this.calendarService = google.calendar({ version: "v3", auth });
+    _this.calendarService = googleCalendar.calendar({ version: "v3", auth });
     _this.sendSocketNotification("SERVICE_READY", {});
   },
 

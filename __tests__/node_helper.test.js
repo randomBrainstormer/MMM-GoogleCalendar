@@ -1,6 +1,6 @@
 jest.mock("node_helper", () => ({ create: (def) => def, checkFetchError: jest.fn(() => "MODULE_ERROR_UNSPECIFIED") }), { virtual: true });
 jest.mock("logger", () => ({ log: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() }), { virtual: true });
-jest.mock("googleapis", () => ({ google: {} }));
+jest.mock("../google-calendar.js", () => ({ auth: {}, calendar: jest.fn() }));
 
 const helperDefinition = require("../node_helper.js");
 
