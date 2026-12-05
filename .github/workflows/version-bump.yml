@@ -7,48 +7,56 @@ name: Auto version bump
 # Default bump is "patch". To bump minor or major, add a label named
 # "minor" or "major" to the PR before merging.
 #
-# Uses pull_request_target so the token can push for PRs from forks too
-# (plain pull_request gets a read-only token for those). This is safe
-# because the job only checks out main, never the PR's head branch.
+# Runs on push to main (a merge is a push to main), not pull_request_target:
+# GitHub blocks pull_request_target by default on public repos since
+# 2026-12-02. A push run only ever sees code already on main, and its
+# GITHUB_TOKEN can push, for PRs from forks too. Pushes that don't come
+# from a merged PR (e.g. a manual bump) are skipped.
 
 on:
-  pull_request_target:
-    types: [closed]
+  push:
     branches: [main]
 
 permissions:
   contents: write
+  pull-requests: read
+
+# Two quick merges queue up instead of bumping the same version twice.
+concurrency:
+  group: version-bump
+  cancel-in-progress: false
 
 jobs:
   bump:
-    # Only run for real merges, and never react to the bot's own bump commit.
-    if: >
-      github.event.pull_request.merged == true &&
-      !startsWith(github.event.pull_request.title, 'chore: bump version')
+    # Never react to a bump commit (the [skip ci] in its message also stops it).
+    if: "!startsWith(github.event.head_commit.message, 'chore: bump version')"
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: main
           fetch-depth: 0
-          token: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
 
-      - name: Determine bump level from PR labels
+      - name: Find the merged PR and its bump level
         id: level
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if   ${{ contains(github.event.pull_request.labels.*.name, 'major') }}; then
-            echo "level=major" >> "$GITHUB_OUTPUT"
-          elif ${{ contains(github.event.pull_request.labels.*.name, 'minor') }}; then
-            echo "level=minor" >> "$GITHUB_OUTPUT"
-          else
-            echo "level=patch" >> "$GITHUB_OUTPUT"
+          labels=$(gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/pulls" \
+            --jq '[.[] | select(.merged_at != null)][0] | if . == null then "NO_PR" else ([.labels[].name] | join(",")) end')
+          echo "Labels: $labels"
+          if   [ "$labels" = "NO_PR" ];                then echo "level=none"  >> "$GITHUB_OUTPUT"
+          elif echo ",$labels," | grep -q ',major,'; then echo "level=major" >> "$GITHUB_OUTPUT"
+          elif echo ",$labels," | grep -q ',minor,'; then echo "level=minor" >> "$GITHUB_OUTPUT"
+          else                                            echo "level=patch" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Bump version, commit and tag
+        if: steps.level.outputs.level != 'none'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
