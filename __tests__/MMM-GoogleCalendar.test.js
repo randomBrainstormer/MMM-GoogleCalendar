@@ -252,5 +252,48 @@ describe('MMM-GoogleCalendar', () => {
     });
   });
 
+  describe('shorten with emoji (issue #73)', () => {
+    const hasLoneSurrogate = (s) => /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(s);
+
+    test('does not cut an emoji in half when truncating', () => {
+      // "Party 🎉" is 8 UTF-16 code units; slicing at 7 would split the emoji.
+      const result = GCal.shorten('Party 🎉🎂 time', 7, false);
+      expect(result).toBe('Party 🎉&hellip;');
+      expect(hasLoneSurrogate(result)).toBe(false);
+    });
+
+    test('keeps multi-part emoji (family, flags, skin tones) together', () => {
+      expect(GCal.shorten('👨‍👩‍👧 dinner', 1, false)).toBe('👨‍👩‍👧&hellip;');
+      expect(GCal.shorten('🇯🇵 trip', 1, false)).toBe('🇯🇵&hellip;');
+      expect(GCal.shorten('👍🏽 ok', 1, false)).toBe('👍🏽&hellip;');
+    });
+
+    test('counts an emoji as one character, so a title that fits is left alone', () => {
+      expect(GCal.shorten('🎉🎂🎈', 3, false)).toBe('🎉🎂🎈');
+    });
+
+    test('falls back to code points without Intl.Segmenter', () => {
+      const original = Intl.Segmenter;
+      try {
+        delete Intl.Segmenter;
+        const result = GCal.shorten('Party 🎉🎂 time', 7, false);
+        expect(result).toBe('Party 🎉&hellip;');
+      } finally {
+        Intl.Segmenter = original;
+      }
+    });
+
+    test('counts emoji as one character when wrapping', () => {
+      // "🎉🎂 " is 3 characters and "🎈🎁" is 2; 3 + 2 < 7 - 1, so both fit on
+      // one line. Counting UTF-16 units (5 + 4) would wrap after the first word.
+      expect(GCal.shorten('🎉🎂 🎈🎁', 7, true, 2)).toBe('🎉🎂 🎈🎁');
+    });
+
+    test('leaves plain ASCII truncation unchanged', () => {
+      expect(GCal.shorten('Dentist appointment', 7, false)).toBe('Dentist&hellip;');
+      expect(GCal.shorten('Short', 10, false)).toBe('Short');
+    });
+  });
+
   // Add more describe blocks for other pure functions if identified
 });
